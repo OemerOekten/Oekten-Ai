@@ -266,7 +266,8 @@ document.addEventListener('click', (e) => {
 let lastDayKey = '';
 function renderHeader() {
   const L = loc();
-  $('#locChipName').textContent = L.name;
+  $('#locChipName').textContent = S.loc ? L.name : 'Standort wählen';
+  $('#locChip').classList.toggle('unset', !S.loc);
   $('#locPrompt').hidden = !!S.loc;
   const official = dayTimes(todayCiv()).official;
   $('#methodPill').textContent = isDY() ? (official ? 'Diyanet' : 'Berechnet') : S.method === 'MAKKAH' ? 'Umm al-Qura' : S.method;
@@ -951,31 +952,68 @@ $('#locResults').addEventListener('click', (e) => {
   const b = e.target.closest('[data-res]');
   if (b) setLocation(lastResults[+b.dataset.res]);
 });
-$('#useGps').addEventListener('click', () => {
+// Ortsname zu Koordinaten (höchstens 6 Sekunden warten, sonst ohne Namen weiter)
+async function reverseName(lat, lon) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=10&accept-language=de`, { signal: ctrl.signal }).then((x) => x.json());
+    const a = r.address || {};
+    return {
+      name: a.city || a.town || a.village || a.municipality || a.county || 'Mein Standort',
+      country: a.country || '',
+      region: a.state || '',
+    };
+  } catch {
+    return { name: 'Mein Standort', country: '', region: '' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+const kmBetween = (a, b) => {
+  const R = 6371, d = Math.PI / 180;
+  const x = Math.sin(((b.lat - a.lat) * d) / 2) ** 2 + Math.cos(a.lat * d) * Math.cos(b.lat * d) * Math.sin(((b.lon - a.lon) * d) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+};
+function locate(opts = {}) {
+  return new Promise((resolve, reject) => {
+    if (!('geolocation' in navigator)) return reject({ code: 0 });
+    navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, timeout: 15000, maximumAge: 5 * 60e3, ...opts });
+  });
+}
+async function useDevicePosition(pos, quiet) {
+  const { latitude: lat, longitude: lon } = pos.coords;
+  // Nur übernehmen, wenn es noch keinen Standort gibt oder du dich merklich bewegt hast
+  if (quiet && S.loc && S.loc.source === 'gps' && kmBetween(S.loc, { lat, lon }) < 3) return;
+  const n = await reverseName(lat, lon);
+  setLocation({ ...n, lat, lon, tz: deviceTz(), source: 'gps' }, quiet ? `Standort aktualisiert: ${n.name}` : `Standort erkannt: ${n.name}`);
+}
+$('#useGps').addEventListener('click', async () => {
   const st = $('#gpsStatus');
   if (!('geolocation' in navigator)) return (st.textContent = 'Dein Browser kann den Standort nicht bestimmen. Suche deinen Ort stattdessen.');
   st.textContent = 'Standort wird bestimmt …';
-  navigator.geolocation.getCurrentPosition(
-    async (pos) => {
-      const { latitude: lat, longitude: lon } = pos.coords;
-      let name = 'Mein Standort', country = '', region = '';
-      try {
-        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=10&accept-language=de`).then((x) => x.json());
-        const a = r.address || {};
-        name = a.city || a.town || a.village || a.municipality || a.county || name;
-        country = a.country || '';
-        region = a.state || '';
-      } catch {}
-      setLocation({ name, country, region, lat, lon, tz: deviceTz(), source: 'gps' }, `Standort erkannt: ${name}`);
-    },
-    (err) => {
-      st.textContent = err.code === 1
-        ? 'Du hast den Zugriff auf den Standort abgelehnt. Erlaube ihn in den Browser-Einstellungen oder suche deinen Ort.'
-        : 'Der Standort konnte nicht bestimmt werden. Suche deinen Ort stattdessen.';
-    },
-    { enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60e3 }
-  );
+  try {
+    const pos = await locate();
+    st.textContent = 'Ort wird ermittelt …';
+    await useDevicePosition(pos, false);
+  } catch (err) {
+    st.textContent = err && err.code === 1
+      ? 'Du hast den Zugriff auf den Standort abgelehnt. Erlaube ihn in den Einstellungen deines Handys (Safari bzw. Chrome → Standort) oder suche deinen Ort.'
+      : 'Der Standort konnte nicht bestimmt werden. Suche deinen Ort stattdessen.';
+  }
 });
+// Beim Start: Ist die Standort-Freigabe schon erteilt, wird sie automatisch genutzt
+async function autoLocate() {
+  if (S.loc && S.loc.source !== 'gps') return; // selbst gewählter Ort hat Vorrang
+  let state = 'unknown';
+  try {
+    state = (await navigator.permissions.query({ name: 'geolocation' })).state;
+  } catch {}
+  if (state !== 'granted') return;
+  try {
+    await useDevicePosition(await locate(), true);
+  } catch {}
+}
 $('#manualForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const lat = parseFloat($('#mLat').value), lon = parseFloat($('#mLon').value);
@@ -1220,9 +1258,16 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 
 /* ---------- Diyanet laden ---------- */
 let dySyncing = false;
+let dyPending = false;
+const locToken = () => `${loc().lat},${loc().lon}`;
 async function syncDiyanet(force = false) {
-  if (!isDY() || dySyncing) return;
+  if (!isDY()) return;
+  if (dySyncing) {
+    dyPending = true; // Standort hat sich während des Ladens geändert: danach erneut
+    return;
+  }
   dySyncing = true;
+  const token = locToken();
   try {
     if (!S.diyanet) {
       dyState = 'loading';
@@ -1230,8 +1275,9 @@ async function syncDiyanet(force = false) {
       renderSettings();
       try {
         const r = await DY.resolvePlace(loc());
+        if (token !== locToken()) return; // veraltet, Standort wurde inzwischen geändert
         if (r.place) {
-          S.diyanet = r.place;
+          S.diyanet = { ...r.place, for: token };
           save();
         } else {
           dyState = 'unresolved';
@@ -1254,14 +1300,20 @@ async function syncDiyanet(force = false) {
     dyState = 'loading';
     applyDiyanet();
     try {
-      dyData = await DY.fetchTimes(S.diyanet.id);
+      const id = S.diyanet.id;
+      const data = await DY.fetchTimes(id);
+      if (!S.diyanet || S.diyanet.id !== id) return;
+      dyData = data;
       dyState = 'ok';
     } catch {
       dyState = dyData && dyData.days[today] ? 'ok' : 'error';
     }
   } finally {
     dySyncing = false;
-    applyDiyanet();
+    if (dyPending) {
+      dyPending = false;
+      setTimeout(() => syncDiyanet(), 0);
+    } else applyDiyanet();
   }
 }
 function applyDiyanet() {
@@ -1323,7 +1375,7 @@ $('#dySave').addEventListener('click', () => {
     countryId: $('#dyCountry').value,
   };
   if (!place.id) return;
-  S.diyanet = place;
+  S.diyanet = { ...place, manual: true };
   S.method = 'DIYANET';
   dyData = null;
   save();
@@ -1346,12 +1398,18 @@ applyLook();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyLook);
 primeSent();
 route();
+// Automatisch gefundener Diyanet-Ort muss zum aktuellen Standort gehören (repariert alte Einträge)
+if (S.diyanet && !S.diyanet.manual && S.diyanet.for !== locToken()) {
+  S.diyanet = null;
+  save();
+}
 if (isDY() && S.diyanet) {
   dyData = DY.cachedTimes(S.diyanet.id);
   computeHijriAuto();
 }
 refreshAll();
 syncDiyanet();
+autoLocate();
 setInterval(tick, 1000);
 setInterval(checkReminders, 20000);
 setInterval(() => syncDiyanet(), 3600e3);
@@ -1362,5 +1420,6 @@ document.addEventListener('visibilitychange', () => {
     tick();
     checkReminders();
     syncDiyanet();
+    autoLocate();
   }
 });
