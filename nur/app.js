@@ -1,5 +1,6 @@
 import { computeHours, METHODS, qiblaBearing, distanceToKaaba } from './prayer.js';
 import { SURAHS, CITIES, DAILY_VERSES, HIJRI_MONTHS, EVENTS } from './data.js';
+import * as DY from './diyanet.js';
 
 /* ---------- Hilfen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -26,8 +27,9 @@ const store = {
 
 const DEFAULTS = {
   loc: null,
-  method: 'MWL',
+  method: 'DIYANET',
   asr: 'shafi',
+  diyanet: null,
   remind: 15,
   notify: false,
   atTime: false,
@@ -36,14 +38,21 @@ const DEFAULTS = {
   translation: 'de.bubenheim',
   translit: false,
   arScale: 1,
-  theme: 'auto',
+  theme: 'dark',
   lastRead: null,
+  v: 2,
 };
-const S = Object.assign({}, DEFAULTS, store.get('settings', {}));
+const stored = store.get('settings', {}) || {};
+const S = Object.assign({}, DEFAULTS, stored);
 S.prayersOn = Object.assign({}, DEFAULTS.prayersOn, S.prayersOn);
+if (Object.keys(stored).length && (stored.v || 1) < 2) {
+  // Umstellung: Diyanet und dunkles Design als Standard
+  Object.assign(S, { theme: 'dark', method: 'DIYANET', asr: 'shafi', hijriAdj: 0, diyanet: null, v: 2 });
+  store.set('settings', S);
+}
 const save = () => store.set('settings', S);
 
-const FALLBACK = { name: 'Berlin', country: 'Deutschland', lat: 52.52, lon: 13.405, tz: 'Europe/Berlin' };
+const FALLBACK = { name: 'Berlin', country: 'Deutschland', region: 'Berlin', lat: 52.52, lon: 13.405, tz: 'Europe/Berlin' };
 const loc = () => S.loc || FALLBACK;
 const deviceTz = () => {
   try {
@@ -120,18 +129,30 @@ const PRAYERS = [
 const prayerLabel = (p, c) =>
   p.k === 'dhuhr' && weekdayOf(c) === 4 ? { ...p, de: 'Dschumʿa', sub: 'Freitagsgebet', ar: 'الجمعة' } : p;
 
+/* Diyanet: offizielle Zeiten, falls vorhanden; sonst Berechnung */
+const isDY = () => S.method === 'DIYANET';
+let dyData = null; // { t, days: { 'YYYY-MM-DD': { fajr, sunrise, dhuhr, asr, maghrib, isha, hijri } } }
+let dyState = 'idle'; // idle | loading | ok | error | unresolved
+let dyHint = {};
+const officialDay = (c) => (isDY() && S.diyanet && dyData ? dyData.days[civKey(c)] || null : null);
+
 const timesCache = new Map();
 function dayTimes(c) {
   const L = loc();
-  const key = `${civKey(c)}|${L.lat}|${L.lon}|${L.tz}|${S.method}|${S.asr}`;
+  const od = officialDay(c);
+  const key = `${civKey(c)}|${L.lat}|${L.lon}|${L.tz}|${S.method}|${S.asr}|${od ? 'dy' + S.diyanet.id + '.' + dyData.t : 'calc'}`;
   if (timesCache.has(key)) return timesCache.get(key);
   const off = tzOffset(L.tz, civDate(c));
-  const hrs = computeHours({ ...c, lat: L.lat, lon: L.lon, tzOffset: off, method: S.method, asr: S.asr });
   const base = Date.UTC(c.y, c.m - 1, c.d);
-  const out = {};
-  for (const k in hrs) {
-    const mins = Math.round((hrs[k] - off) * 60);
-    out[k] = new Date(base + mins * 60e3);
+  const out = { official: !!od };
+  if (od) {
+    for (const k of ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha']) {
+      const [h, mi] = od[k].split(':').map(Number);
+      out[k] = new Date(base + Math.round(h * 60 + mi - off * 60) * 60e3);
+    }
+  } else {
+    const hrs = computeHours({ ...c, lat: L.lat, lon: L.lon, tzOffset: off, method: S.method, asr: isDY() ? 'shafi' : S.asr });
+    for (const k in hrs) out[k] = new Date(base + Math.round((hrs[k] - off) * 60) * 60e3);
   }
   timesCache.set(key, out);
   return out;
@@ -162,10 +183,28 @@ function tabularHijri(c) {
   return { y: 30 * n + j - 30, m, d: l - Math.floor((709 * m) / 24) };
 }
 const hijriCache = new Map();
-function hijri(c) {
-  const key = civKey(c) + '|' + S.hijriAdj;
+let hijriAuto = 0; // Verschiebung, damit der Kalender mit Diyanet übereinstimmt
+const hijriAdj = () => (Number(S.hijriAdj) ? Number(S.hijriAdj) : hijriAuto);
+function computeHijriAuto() {
+  hijriAuto = 0;
+  const c = todayCiv();
+  const od = officialDay(c);
+  if (!od || !od.hijri) return;
+  const [d, m] = od.hijri.split('.').map(Number);
+  for (const k of [0, 1, -1, 2, -2]) {
+    const h = hijri(c, k);
+    if (h.d === d && h.m === m) {
+      hijriAuto = k;
+      break;
+    }
+  }
+  hijriCache.clear();
+}
+function hijri(c, forceAdj) {
+  const adj = forceAdj ?? hijriAdj();
+  const key = civKey(c) + '|' + adj;
   if (hijriCache.has(key)) return hijriCache.get(key);
-  const a = addDays(c, Number(S.hijriAdj) || 0);
+  const a = addDays(c, adj);
   let r;
   if (hijriFmt) {
     const o = {};
@@ -229,7 +268,21 @@ function renderHeader() {
   const L = loc();
   $('#locChipName').textContent = L.name;
   $('#locPrompt').hidden = !!S.loc;
-  $('#methodPill').textContent = S.method === 'MAKKAH' ? 'Umm al-Qura' : S.method === 'DIYANET' ? 'Diyanet' : S.method;
+  const official = dayTimes(todayCiv()).official;
+  $('#methodPill').textContent = isDY() ? (official ? 'Diyanet' : 'Berechnet') : S.method === 'MAKKAH' ? 'Umm al-Qura' : S.method;
+  renderSource();
+}
+const titleCase = (s) => String(s || '').toLowerCase().replace(/(^|[\s\-(/])(\S)/g, (m, a, b) => a + b.toUpperCase());
+function renderSource() {
+  const el = $('#timesSource');
+  const official = dayTimes(todayCiv()).official;
+  let html;
+  if (!isDY()) html = `Berechnet nach ${esc(METHODS[S.method]?.name || S.method)}.`;
+  else if (official) html = `<span class="src-ok">Offizielle Zeiten der Diyanet</span> für ${esc(titleCase(S.diyanet.name))}. <button type="button" class="link" data-open-dy>Diyanet-Ort ändern</button>`;
+  else if (dyState === 'loading') html = 'Offizielle Diyanet-Zeiten werden geladen …';
+  else if (dyState === 'unresolved') html = `<span class="src-warn">Für ${esc(loc().name)} ist kein Diyanet-Ort hinterlegt.</span> Die Zeiten sind berechnet und können einige Minuten abweichen. <button type="button" class="link" data-open-dy>Diyanet-Ort wählen</button>`;
+  else html = `<span class="src-warn">Keine Verbindung zur Diyanet.</span> Die Zeiten sind berechnet und können einige Minuten abweichen. <button type="button" class="link" data-dy-retry>Erneut laden</button>`;
+  el.innerHTML = html;
 }
 
 function renderTimes() {
@@ -519,7 +572,7 @@ function renderDayDetail() {
   const ev = eventOn(c);
   const t = dayTimes(c);
   $('#dayDetail').innerHTML = `<div class="day-detail-head"><h2>${hijriText(h)}</h2><span class="day-detail-ar" lang="ar" dir="rtl">${hijriAr(h)}</span></div>
-    <p class="muted">${fmtGreg(c)}</p>
+    <p class="muted">${fmtGreg(c)}${isDY() && !t.official ? ' · Zeiten berechnet' : ''}</p>
     ${ev ? `<p class="day-event"><b>${esc(ev[2])}</b> · ${esc(ev[3])}</p>` : ''}
     <div class="mini-times">${PRAYERS.map((p0) => {
       const p = prayerLabel(p0, c);
@@ -844,8 +897,9 @@ sheet.addEventListener('click', (e) => {
 });
 
 function setLocation(L, msg) {
-  S.loc = { name: L.name, country: L.country || '', lat: +(+L.lat).toFixed(4), lon: +(+L.lon).toFixed(4), tz: L.tz || deviceTz(), source: L.source || 'search' };
-  if (!S.methodChosen) S.method = guessMethod(S.loc);
+  S.loc = { name: L.name, country: L.country || '', region: L.region || '', lat: +(+L.lat).toFixed(4), lon: +(+L.lon).toFixed(4), tz: L.tz || deviceTz(), source: L.source || 'search' };
+  S.diyanet = null;
+  dyData = null;
   save();
   timesCache.clear();
   partFmts.clear();
@@ -853,19 +907,10 @@ function setLocation(L, msg) {
   closeSheet();
   refreshAll();
   toast(msg || `Standort: ${S.loc.name}`);
-}
-function guessMethod(L) {
-  const c = (L.country || '').toLowerCase();
-  if (/türkei|turkey|türkiye/.test(c)) return 'DIYANET';
-  if (/saudi/.test(c)) return 'MAKKAH';
-  if (/ägypten|egypt/.test(c)) return 'EGYPT';
-  if (/usa|vereinigte staaten|kanada|canada/.test(c)) return 'ISNA';
-  if (/pakistan|indien|bangladesch/.test(c)) return 'KARACHI';
-  if (/frankreich|france/.test(c)) return 'UOIF';
-  return 'MWL';
+  syncDiyanet();
 }
 
-const cityObj = (c) => ({ name: c[0], country: c[1], lat: c[2], lon: c[3], tz: c[4] });
+const cityObj = (c) => ({ name: c[0], country: c[1], lat: c[2], lon: c[3], tz: c[4], region: c[5] });
 let lastResults = [];
 function renderLocResults(remote, q) {
   const nq = norm(q);
@@ -913,14 +958,15 @@ $('#useGps').addEventListener('click', () => {
   navigator.geolocation.getCurrentPosition(
     async (pos) => {
       const { latitude: lat, longitude: lon } = pos.coords;
-      let name = 'Mein Standort', country = '';
+      let name = 'Mein Standort', country = '', region = '';
       try {
         const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=10&accept-language=de`).then((x) => x.json());
         const a = r.address || {};
         name = a.city || a.town || a.village || a.municipality || a.county || name;
         country = a.country || '';
+        region = a.state || '';
       } catch {}
-      setLocation({ name, country, lat, lon, tz: deviceTz(), source: 'gps' }, `Standort erkannt: ${name}`);
+      setLocation({ name, country, region, lat, lon, tz: deviceTz(), source: 'gps' }, `Standort erkannt: ${name}`);
     },
     (err) => {
       st.textContent = err.code === 1
@@ -1056,7 +1102,12 @@ function renderSettings() {
   $('#prayerChips').innerHTML = PRAYERS.filter((p) => !p.noPrayer).map((p) => `<button type="button" class="chip" data-chip="${p.k}" aria-pressed="${!!S.prayersOn[p.k]}">${esc(p.de)}</button>`).join('');
   $('#setMethod').innerHTML = Object.entries(METHODS).map(([k, m]) => `<option value="${k}">${esc(m.name)}</option>`).join('');
   $('#setMethod').value = S.method;
-  $('#setAsr').value = S.asr;
+  $('#setAsr').value = isDY() ? 'shafi' : S.asr;
+  $('#setAsr').disabled = isDY();
+  $('#asrHint').hidden = !isDY();
+  $('#dyRow').hidden = !isDY();
+  $('#setDyName').textContent = S.diyanet ? titleCase(S.diyanet.name) : dyState === 'loading' ? 'Wird gesucht …' : 'Nicht gefunden';
+  $('#setDyMeta').textContent = S.diyanet ? `${titleCase(S.diyanet.region)}, ${titleCase(S.diyanet.country)}` : 'Bitte selbst auswählen';
   $('#setHijri').value = String(S.hijriAdj);
   $('#setTrans').value = S.translation;
   $('#setTranslit').checked = !!S.translit;
@@ -1100,10 +1151,11 @@ $('#prayerChips').addEventListener('click', (e) => {
 });
 $('#setMethod').addEventListener('change', (e) => {
   S.method = e.target.value;
-  S.methodChosen = true;
   save();
   timesCache.clear();
+  computeHijriAuto();
   refreshAll();
+  syncDiyanet();
 });
 $('#setAsr').addEventListener('change', (e) => {
   S.asr = e.target.value;
@@ -1166,6 +1218,120 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
+/* ---------- Diyanet laden ---------- */
+let dySyncing = false;
+async function syncDiyanet(force = false) {
+  if (!isDY() || dySyncing) return;
+  dySyncing = true;
+  try {
+    if (!S.diyanet) {
+      dyState = 'loading';
+      renderSource();
+      renderSettings();
+      try {
+        const r = await DY.resolvePlace(loc());
+        if (r.place) {
+          S.diyanet = r.place;
+          save();
+        } else {
+          dyState = 'unresolved';
+          dyHint = r.hint || {};
+          return;
+        }
+      } catch {
+        dyState = 'error';
+        return;
+      }
+    }
+    dyData = DY.cachedTimes(S.diyanet.id);
+    const today = civKey(todayCiv());
+    const ahead = civKey(addDays(todayCiv(), 7));
+    const fresh = dyData && dyData.days[today] && dyData.days[ahead] && Date.now() - dyData.t < 3 * 864e5;
+    if (fresh && !force) {
+      dyState = 'ok';
+      return;
+    }
+    dyState = 'loading';
+    applyDiyanet();
+    try {
+      dyData = await DY.fetchTimes(S.diyanet.id);
+      dyState = 'ok';
+    } catch {
+      dyState = dyData && dyData.days[today] ? 'ok' : 'error';
+    }
+  } finally {
+    dySyncing = false;
+    applyDiyanet();
+  }
+}
+function applyDiyanet() {
+  timesCache.clear();
+  computeHijriAuto();
+  refreshAll();
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-open-dy]')) openDySheet();
+  if (e.target.closest('[data-dy-retry]')) syncDiyanet(true);
+});
+
+/* Diyanet-Ort selbst wählen */
+const dySheet = $('#dySheet');
+async function fillSelect(sel, items, id, name, selected, placeholder) {
+  sel.innerHTML = `<option value="">${placeholder}</option>` + items.map((x) => `<option value="${esc(x[id])}">${esc(titleCase(x[name]))}</option>`).join('');
+  if (selected && items.some((x) => x[id] === selected)) sel.value = selected;
+}
+async function dyLoadRegions(countryId, regionId, placeId) {
+  const rs = countryId ? await DY.regions(countryId) : [];
+  await fillSelect($('#dyRegion'), rs, 'SehirID', 'SehirAdi', regionId, 'Bundesland / Provinz wählen');
+  $('#dyRegion').disabled = !countryId;
+  await dyLoadPlaces($('#dyRegion').value, placeId);
+}
+async function dyLoadPlaces(regionId, placeId) {
+  const ps = regionId ? await DY.places(regionId) : [];
+  await fillSelect($('#dyPlace'), ps, 'IlceID', 'IlceAdi', placeId, 'Ort wählen');
+  $('#dyPlace').disabled = !regionId;
+  $('#dySave').disabled = !$('#dyPlace').value;
+}
+async function openDySheet() {
+  $('#dyStatus').textContent = 'Lade Orte der Diyanet …';
+  dySheet.showModal ? dySheet.showModal() : dySheet.setAttribute('open', '');
+  try {
+    const cs = await DY.countries();
+    const cur = S.diyanet || dyHint || {};
+    const de = cs.find((c) => c.UlkeAdiEn === 'GERMANY');
+    const named = cs.map((c) => ({ ...c, Name: DY.countryName(c) })).sort((a, b) => a.Name.localeCompare(b.Name, 'de'));
+    await fillSelect($('#dyCountry'), named, 'UlkeID', 'Name', cur.countryId || (de && de.UlkeID), 'Land wählen');
+    await dyLoadRegions($('#dyCountry').value, cur.regionId, S.diyanet && S.diyanet.id);
+    $('#dyStatus').textContent = 'Wähle den Ort, der deinem Wohnort am nächsten liegt.';
+  } catch {
+    $('#dyStatus').textContent = 'Die Orte konnten nicht geladen werden. Prüfe deine Internetverbindung.';
+  }
+}
+$('#dyCountry').addEventListener('change', (e) => dyLoadRegions(e.target.value).catch(() => {}));
+$('#dyRegion').addEventListener('change', (e) => dyLoadPlaces(e.target.value).catch(() => {}));
+$('#dyPlace').addEventListener('change', (e) => ($('#dySave').disabled = !e.target.value));
+$('#dyClose').addEventListener('click', () => dySheet.close());
+dySheet.addEventListener('click', (e) => e.target === dySheet && dySheet.close());
+$('#dySave').addEventListener('click', () => {
+  const opt = (sel) => sel.options[sel.selectedIndex];
+  const place = {
+    id: $('#dyPlace').value,
+    name: opt($('#dyPlace')).text.toUpperCase(),
+    region: opt($('#dyRegion')).text.toUpperCase(),
+    regionId: $('#dyRegion').value,
+    country: opt($('#dyCountry')).text.toUpperCase(),
+    countryId: $('#dyCountry').value,
+  };
+  if (!place.id) return;
+  S.diyanet = place;
+  S.method = 'DIYANET';
+  dyData = null;
+  save();
+  dySheet.close();
+  toast(`Diyanet-Ort: ${titleCase(place.name)}`);
+  syncDiyanet(true);
+});
+
 /* ---------- Start ---------- */
 function refreshAll() {
   lastDayKey = '';
@@ -1180,14 +1346,21 @@ applyLook();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyLook);
 primeSent();
 route();
+if (isDY() && S.diyanet) {
+  dyData = DY.cachedTimes(S.diyanet.id);
+  computeHijriAuto();
+}
 refreshAll();
+syncDiyanet();
 setInterval(tick, 1000);
 setInterval(checkReminders, 20000);
+setInterval(() => syncDiyanet(), 3600e3);
 checkReminders();
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     tick.did = false;
     tick();
     checkReminders();
+    syncDiyanet();
   }
 });

@@ -1,6 +1,6 @@
 // Nur · Service Worker: App offline verfügbar, Quran-Texte werden zwischengespeichert.
-const VERSION = 'nur-v1';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'prayer.js', 'data.js', 'manifest.webmanifest',
+const VERSION = 'nur-v2';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'prayer.js', 'data.js', 'diyanet.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -24,6 +24,16 @@ self.addEventListener('fetch', (e) => {
         if (res.ok) caches.open(VERSION).then((c) => c.put(req, res.clone()));
         return res;
       }).catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('index.html')))
+    );
+    return;
+  }
+  // Diyanet-Zeiten: erst Netz, ohne Verbindung der letzte Stand
+  if (url.hostname === 'ezanvakti.emushaf.net') {
+    e.respondWith(
+      fetch(req).then((res) => {
+        if (res.ok) caches.open('nur-data').then((c) => c.put(req, res.clone()));
+        return res;
+      }).catch(() => caches.match(req))
     );
     return;
   }

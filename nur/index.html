@@ -17,6 +17,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Manrope:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // Farbschema vor dem ersten Zeichnen setzen (Standard: dunkel)
+    try {
+      var s = JSON.parse(localStorage.getItem('nur.settings') || '{}');
+      var t = (s.v >= 2 && s.theme) || 'dark';
+      if (t !== 'auto') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
+  </script>
 </head>
 <body>
   <div class="app">
@@ -70,6 +78,7 @@
             <span class="pill" id="methodPill">MWL</span>
           </div>
           <ol class="times" id="timesList"></ol>
+          <p class="source" id="timesSource"></p>
           <p class="hint" id="notifyHint"></p>
         </div>
 
@@ -219,19 +228,27 @@
             <label class="setting-label" for="setMethod">Berechnungsmethode</label>
             <select id="setMethod"></select>
           </div>
+          <div class="setting-row" id="dyRow">
+            <div class="setting-text">
+              <p class="setting-label">Diyanet-Ort: <span id="setDyName">–</span></p>
+              <p class="muted small" id="setDyMeta"></p>
+            </div>
+            <button class="btn btn-ghost" type="button" data-open-dy>Ändern</button>
+          </div>
           <div class="setting-row stack">
             <label class="setting-label" for="setAsr">Asr-Zeit</label>
             <select id="setAsr">
               <option value="shafi">Standard (Schafiʿī, Mālikī, Hanbalī)</option>
               <option value="hanafi">Hanafī (später)</option>
             </select>
+            <p class="muted small" id="asrHint">Bei Diyanet gilt die offizielle Asr-Zeit (İkindi).</p>
           </div>
           <div class="setting-row">
             <label class="setting-label" for="setHijri">Hidschri-Kalender anpassen</label>
             <select id="setHijri">
               <option value="-2">−2 Tage</option>
               <option value="-1">−1 Tag</option>
-              <option value="0">Keine Anpassung</option>
+              <option value="0">Automatisch</option>
               <option value="1">+1 Tag</option>
               <option value="2">+2 Tage</option>
             </select>
@@ -313,6 +330,27 @@
           <button class="btn btn-ghost" type="submit">Übernehmen</button>
         </form>
       </details>
+    </div>
+  </dialog>
+
+  <!-- Diyanet-Ort -->
+  <dialog class="sheet" id="dySheet" aria-labelledby="dyTitle">
+    <div class="sheet-inner">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="dyTitle">Diyanet-Ort wählen</h2>
+        <button class="icon-btn" type="button" id="dyClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button>
+      </div>
+      <p class="hint" id="dyStatus"></p>
+      <div class="dy-form">
+        <label for="dyCountry">Land</label>
+        <select id="dyCountry"></select>
+        <label for="dyRegion">Bundesland / Provinz</label>
+        <select id="dyRegion" disabled></select>
+        <label for="dyPlace">Ort</label>
+        <select id="dyPlace" disabled></select>
+      </div>
+      <button class="btn btn-gold btn-wide" type="button" id="dySave" disabled>Diesen Ort verwenden</button>
     </div>
   </dialog>
 

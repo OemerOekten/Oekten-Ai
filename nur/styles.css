@@ -207,6 +207,16 @@ svg { display: block; }
 .bell.on { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 45%, transparent); }
 .bell-spacer { width: 34px; }
 
+.source { font-size: 12.5px; margin: 12px 0 0; color: var(--muted); line-height: 1.5; }
+.src-ok { color: var(--jade); font-weight: 700; }
+.src-warn { color: var(--danger); font-weight: 700; }
+.link { background: none; border: 0; padding: 0; color: var(--gold); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; font-size: inherit; }
+select:disabled { opacity: 0.5; }
+.dy-form { display: flex; flex-direction: column; gap: 6px; }
+.dy-form label { font-size: 12.5px; color: var(--muted); font-weight: 600; margin-top: 6px; }
+.dy-form select { width: 100%; padding: 11px 12px; }
+#dySave:disabled { opacity: 0.45; }
+
 /* Vers des Tages */
 .verse-body { display: flex; flex-direction: column; gap: 12px; }
 .verse-ar {

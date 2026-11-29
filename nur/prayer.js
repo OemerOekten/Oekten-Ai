@@ -17,7 +17,7 @@ const fix = (a, b) => {
 export const METHODS = {
   MWL: { name: 'Muslim World League (18° / 17°)', fajr: 18, isha: 17 },
   DIYANET: {
-    name: 'Diyanet, Türkei (Annäherung)',
+    name: 'Diyanet (offizielle Zeiten)',
     fajr: 18,
     isha: 17,
     offsets: { sunrise: -7, dhuhr: 5, asr: 4, maghrib: 7 },
