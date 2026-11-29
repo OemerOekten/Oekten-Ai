@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Nur · Gebetszeiten &amp; Quran</title>
+  <meta name="description" content="Gebetszeiten mit Erinnerung, islamischer Kalender, Qibla-Kompass, täglicher Quranvers und alle 114 Suren zum Lesen.">
+  <meta name="theme-color" content="#0b1420">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Nur">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Manrope:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="wordmark" href="#heute" aria-label="Nur, zur Startseite">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><use href="#i-star"/></svg>
+        <span>Nur</span>
+      </a>
+      <button class="loc-chip" id="locChip" type="button" aria-label="Standort ändern">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pin"/></svg>
+        <span id="locChipName">Standort</span>
+      </button>
+    </header>
+
+    <main id="main">
+      <!-- HEUTE -->
+      <section class="view" id="view-heute" data-view="heute">
+        <div class="sky" id="sky">
+          <div class="sky-pattern" aria-hidden="true"></div>
+          <div class="sky-head">
+            <div>
+              <p class="sky-hijri" id="skyHijri">&nbsp;</p>
+              <p class="sky-greg" id="skyGreg">&nbsp;</p>
+            </div>
+            <p class="sky-hijri-ar" id="skyHijriAr" lang="ar" dir="rtl">&nbsp;</p>
+          </div>
+          <div class="sky-next">
+            <p class="eyebrow" id="nextLabel">Nächstes Gebet</p>
+            <h1 class="next-name"><span id="nextName">–</span> <span class="next-ar" id="nextAr" lang="ar"></span></h1>
+            <p class="countdown" id="countdown" aria-live="off">--:--:--</p>
+            <p class="next-at" id="nextAt">&nbsp;</p>
+          </div>
+          <svg class="sunpath" id="sunpath" viewBox="0 0 360 110" preserveAspectRatio="none" aria-hidden="true"></svg>
+          <div class="sunpath-scale" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+          <p class="sky-eve" id="skyEve" hidden></p>
+        </div>
+
+        <div class="card" id="locPrompt" hidden>
+          <div class="prompt">
+            <div>
+              <h2 class="card-title">Wo betest du?</h2>
+              <p class="muted">Die Zeiten zeigen gerade Berlin. Lege deinen Standort fest, damit sie stimmen.</p>
+            </div>
+            <button class="btn btn-gold" type="button" data-open-loc>Standort festlegen</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Gebetszeiten heute</h2>
+            <span class="pill" id="methodPill">MWL</span>
+          </div>
+          <ol class="times" id="timesList"></ol>
+          <p class="hint" id="notifyHint"></p>
+        </div>
+
+        <article class="card verse-card" id="verseCard">
+          <div class="card-head">
+            <h2 class="card-title">Vers des Tages</h2>
+            <span class="pill pill-quiet" id="verseRef"></span>
+          </div>
+          <div id="verseBody" class="verse-body">
+            <div class="skeleton"></div><div class="skeleton short"></div>
+          </div>
+          <div class="verse-actions">
+            <button class="btn btn-ghost" type="button" id="verseRead">Ganze Sure lesen</button>
+            <button class="btn btn-ghost" type="button" id="verseShare">Teilen</button>
+            <button class="btn btn-ghost" type="button" id="verseNext" aria-label="Anderen Vers zeigen">Anderer Vers</button>
+          </div>
+        </article>
+
+        <button class="card event-teaser" type="button" id="eventTeaser" data-go="kalender"></button>
+      </section>
+
+      <!-- KALENDER -->
+      <section class="view" id="view-kalender" data-view="kalender" hidden>
+        <div class="view-head">
+          <h1 class="view-title">Islamischer Kalender</h1>
+          <p class="muted" id="calSubtitle"></p>
+        </div>
+        <div class="card cal-card">
+          <div class="cal-nav">
+            <button class="icon-btn" type="button" id="calPrev" aria-label="Vorheriger Monat"><svg viewBox="0 0 24 24"><use href="#i-left"/></svg></button>
+            <div class="cal-title">
+              <p class="cal-month" id="calMonth"></p>
+              <p class="cal-greg muted" id="calGreg"></p>
+            </div>
+            <button class="icon-btn" type="button" id="calNext" aria-label="Nächster Monat"><svg viewBox="0 0 24 24"><use href="#i-right"/></svg></button>
+          </div>
+          <div class="cal-week" aria-hidden="true"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>
+          <div class="cal-grid" id="calGrid" role="grid"></div>
+          <button class="btn btn-ghost cal-today" type="button" id="calToday">Heute</button>
+        </div>
+        <div class="card" id="dayDetail"></div>
+        <div class="card">
+          <div class="card-head"><h2 class="card-title">Wichtige Tage</h2></div>
+          <ul class="events" id="eventsList"></ul>
+          <p class="hint">Die Daten richten sich nach dem Umm-al-Qura-Kalender. Je nach Mondsichtung kann ein Tag um einen Tag abweichen. In den Einstellungen kannst du den Kalender anpassen.</p>
+        </div>
+      </section>
+
+      <!-- QURAN -->
+      <section class="view" id="view-quran" data-view="quran" hidden>
+        <div id="quranList">
+          <div class="view-head">
+            <h1 class="view-title">Der edle Quran</h1>
+            <p class="muted">114 Suren auf Arabisch und Deutsch</p>
+          </div>
+          <button class="card continue" type="button" id="continueRead" hidden></button>
+          <label class="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="surahSearch" type="search" placeholder="Sure suchen: Name, Nummer oder Bedeutung" autocomplete="off">
+          </label>
+          <ol class="surahs" id="surahList"></ol>
+        </div>
+        <div id="reader" hidden>
+          <div class="reader-bar">
+            <button class="icon-btn" type="button" id="readerBack" aria-label="Zurück zur Übersicht"><svg viewBox="0 0 24 24"><use href="#i-left"/></svg></button>
+            <div class="reader-bar-title" id="readerBarTitle"></div>
+            <button class="icon-btn" type="button" id="readerPlay" aria-label="Sure anhören"><svg viewBox="0 0 24 24"><use href="#i-play" id="readerPlayIcon"/></svg></button>
+          </div>
+          <header class="surah-head" id="surahHead"></header>
+          <div class="ayahs" id="ayahs"></div>
+          <nav class="reader-pager" id="readerPager"></nav>
+        </div>
+      </section>
+
+      <!-- QIBLA -->
+      <section class="view" id="view-qibla" data-view="qibla" hidden>
+        <div class="view-head">
+          <h1 class="view-title">Qibla</h1>
+          <p class="muted" id="qiblaSub"></p>
+        </div>
+        <div class="card compass-card">
+          <div class="compass" id="compass">
+            <div class="compass-lubber" aria-hidden="true"></div>
+            <svg class="dial" id="dial" viewBox="0 0 300 300" aria-hidden="true"></svg>
+            <div class="compass-center">
+              <p class="compass-deg" id="compassDeg">–</p>
+              <p class="compass-state" id="compassState">Kompass aus</p>
+            </div>
+          </div>
+          <button class="btn btn-gold" type="button" id="compassStart">Kompass starten</button>
+          <p class="hint" id="compassHint">Halte dein Handy flach vor dir. Drehe dich, bis die Kaaba oben am Pfeil steht. Halte Abstand zu Metall und Magneten. Wenn die Richtung springt, bewege das Handy einige Male in Form einer Acht.</p>
+        </div>
+      </section>
+
+      <!-- EINSTELLUNGEN -->
+      <section class="view" id="view-einstellungen" data-view="einstellungen" hidden>
+        <div class="view-head">
+          <h1 class="view-title">Einstellungen</h1>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Standort</h2>
+          <div class="setting-row">
+            <div class="setting-text">
+              <p class="setting-label" id="setLocName">–</p>
+              <p class="muted small" id="setLocMeta"></p>
+            </div>
+            <button class="btn btn-ghost" type="button" data-open-loc>Ändern</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Erinnerungen</h2>
+          <div class="setting-row">
+            <div class="setting-text">
+              <p class="setting-label">Benachrichtigung vor dem Gebet</p>
+              <p class="muted small" id="notifyState"></p>
+            </div>
+            <label class="switch"><input type="checkbox" id="setNotify"><span></span></label>
+          </div>
+          <div class="setting-row">
+            <label class="setting-label" for="setRemind">Wie viele Minuten vorher?</label>
+            <select id="setRemind">
+              <option value="5">5 Minuten</option>
+              <option value="10">10 Minuten</option>
+              <option value="15">15 Minuten</option>
+              <option value="20">20 Minuten</option>
+              <option value="30">30 Minuten</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <p class="setting-label">Zusätzlich genau zur Gebetszeit</p>
+            <label class="switch"><input type="checkbox" id="setAtTime"><span></span></label>
+          </div>
+          <div class="chips" id="prayerChips" role="group" aria-label="Erinnerung für einzelne Gebete"></div>
+          <div class="btn-row">
+            <button class="btn btn-ghost" type="button" id="testNotify">Test-Benachrichtigung</button>
+            <button class="btn btn-ghost" type="button" id="exportIcs">Erinnerungen in den Handy-Kalender</button>
+          </div>
+          <p class="hint" id="notifyExplain">Nur erinnert dich, solange die App geöffnet ist oder im Hintergrund läuft. Für Erinnerungen auch bei geschlossener App übernimmst du die Gebetszeiten der nächsten 30 Tage mit Alarm in deinen Handy-Kalender.</p>
+          <p class="hint" id="iosHint" hidden>Auf dem iPhone kommen Benachrichtigungen nur, wenn Nur auf dem Home-Bildschirm liegt: Teilen-Symbol antippen, dann „Zum Home-Bildschirm“.</p>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Berechnung</h2>
+          <div class="setting-row stack">
+            <label class="setting-label" for="setMethod">Berechnungsmethode</label>
+            <select id="setMethod"></select>
+          </div>
+          <div class="setting-row stack">
+            <label class="setting-label" for="setAsr">Asr-Zeit</label>
+            <select id="setAsr">
+              <option value="shafi">Standard (Schafiʿī, Mālikī, Hanbalī)</option>
+              <option value="hanafi">Hanafī (später)</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <label class="setting-label" for="setHijri">Hidschri-Kalender anpassen</label>
+            <select id="setHijri">
+              <option value="-2">−2 Tage</option>
+              <option value="-1">−1 Tag</option>
+              <option value="0">Keine Anpassung</option>
+              <option value="1">+1 Tag</option>
+              <option value="2">+2 Tage</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Quran</h2>
+          <div class="setting-row stack">
+            <label class="setting-label" for="setTrans">Deutsche Übersetzung</label>
+            <select id="setTrans">
+              <option value="de.bubenheim">Bubenheim &amp; Elyas</option>
+              <option value="de.aburida">Abu Rida</option>
+              <option value="de.khoury">Adel Theodor Khoury</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <p class="setting-label">Lateinische Umschrift anzeigen</p>
+            <label class="switch"><input type="checkbox" id="setTranslit"><span></span></label>
+          </div>
+          <div class="setting-row stack">
+            <label class="setting-label" for="setSize">Schriftgröße Arabisch</label>
+            <input type="range" id="setSize" min="0.8" max="1.6" step="0.1">
+            <p class="size-preview" lang="ar" dir="rtl" id="sizePreview">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Darstellung</h2>
+          <div class="segmented" role="radiogroup" aria-label="Farbschema" id="themeSeg">
+            <button type="button" role="radio" data-theme-val="auto">Automatisch</button>
+            <button type="button" role="radio" data-theme-val="light">Hell</button>
+            <button type="button" role="radio" data-theme-val="dark">Dunkel</button>
+          </div>
+          <button class="btn btn-gold install" type="button" id="installBtn" hidden>Nur als App installieren</button>
+        </div>
+
+        <div class="card about">
+          <h2 class="card-title">Über Nur</h2>
+          <p class="muted small">Gebetszeiten und Qibla werden direkt auf deinem Gerät berechnet. Quran-Text: Tanzil über alquran.cloud. Rezitation: Mishary Alafasy. Ortssuche: Open-Meteo und OpenStreetMap. Dein Standort bleibt auf deinem Gerät.</p>
+          <p class="muted small">Prüfe die Zeiten im Zweifel mit deiner Moschee. Gemeinden runden oft oder rechnen mit eigenen Zuschlägen.</p>
+        </div>
+      </section>
+    </main>
+
+    <nav class="tabbar" aria-label="Hauptnavigation">
+      <a href="#heute" data-tab="heute"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sun"/></svg><span>Heute</span></a>
+      <a href="#kalender" data-tab="kalender"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cal"/></svg><span>Kalender</span></a>
+      <a href="#quran" data-tab="quran"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"/></svg><span>Quran</span></a>
+      <a href="#qibla" data-tab="qibla"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-compass"/></svg><span>Qibla</span></a>
+      <a href="#einstellungen" data-tab="einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sliders"/></svg><span>Mehr</span></a>
+    </nav>
+  </div>
+
+  <!-- Standort-Auswahl -->
+  <dialog class="sheet" id="locSheet" aria-labelledby="locTitle">
+    <div class="sheet-inner">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="locTitle">Standort wählen</h2>
+        <button class="icon-btn" type="button" id="locClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button>
+      </div>
+      <button class="btn btn-gold btn-wide" type="button" id="useGps">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gps"/></svg>
+        Meinen aktuellen Standort verwenden
+      </button>
+      <p class="hint" id="gpsStatus" aria-live="polite"></p>
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="locSearch" type="search" placeholder="Stadt oder Ort suchen, z. B. Tuttlingen" autocomplete="off">
+      </label>
+      <ul class="loc-results" id="locResults"></ul>
+      <details class="manual">
+        <summary>Koordinaten selbst eingeben</summary>
+        <form id="manualForm" class="manual-form">
+          <label>Name<input id="mName" type="text" placeholder="z. B. Moschee Nord" required></label>
+          <label>Breitengrad<input id="mLat" type="number" step="any" min="-90" max="90" placeholder="47.9846" required></label>
+          <label>Längengrad<input id="mLon" type="number" step="any" min="-180" max="180" placeholder="8.8162" required></label>
+          <button class="btn btn-ghost" type="submit">Übernehmen</button>
+        </form>
+      </details>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Symbole -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-star" viewBox="0 0 32 32"><path fill="currentColor" d="M16 2l3.3 6.7L26 6l-2.7 6.7L30 16l-6.7 3.3L26 26l-6.7-2.7L16 30l-3.3-6.7L6 26l2.7-6.7L2 16l6.7-3.3L6 6l6.7 2.7z"/><circle cx="16" cy="16" r="4.2" fill="var(--bg)"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></g></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M15.5 13.2a2.6 2.6 0 1 0 0 4.6 2.2 2.2 0 1 1 0-4.6z" fill="currentColor" stroke="none"/></g></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5V20"/></g></symbol>
+    <symbol id="i-compass" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></g></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></g></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></g></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-gps" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></g></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.9l10.2-6.5a1 1 0 0 0 0-1.7L9.5 4.6A1 1 0 0 0 8 5.5z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><g fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></g></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0"/></symbol>
+    <symbol id="i-bell-off" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.5 5.8A6 6 0 0 1 18 11v4M6 11v5.5l-1.5 2H17M10 20.5a2.2 2.2 0 0 0 4 0M3.5 3.5l17 17"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="12" rx="2"/><path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/></g></symbol>
+    <symbol id="i-kaaba" viewBox="0 0 24 24"><path fill="currentColor" d="M4 7.2L12 4l8 3.2v10.6L12 21l-8-3.2z"/><path fill="var(--gold)" d="M4 9.6l8 3.1 8-3.1v1.6l-8 3.1-8-3.1z"/></symbol>
+  </svg>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
