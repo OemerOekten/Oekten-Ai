@@ -218,6 +218,15 @@ select:disabled { opacity: 0.5; }
 .dy-form select { width: 100%; padding: 11px 12px; }
 #dySave:disabled { opacity: 0.45; }
 
+.notify-help {
+  margin: 4px 0 8px; padding: 14px 16px; border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--gold) 10%, transparent); border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent);
+  font-size: 14px; line-height: 1.55;
+}
+.notify-help ol { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.notify-help p { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+#notifyFix { display: block; margin-top: 4px; }
+
 /* Vers des Tages */
 .verse-body { display: flex; flex-direction: column; gap: 12px; }
 .verse-ar {

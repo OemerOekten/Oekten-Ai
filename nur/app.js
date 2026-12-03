@@ -1027,21 +1027,76 @@ const isStandalone = () => matchMedia('(display-mode: standalone)').matches || n
 
 async function enableNotifications() {
   if (!('Notification' in window)) {
-    toast(isIOS && !isStandalone() ? 'Lege Nur zuerst auf den Home-Bildschirm, dann gehen Benachrichtigungen.' : 'Dieser Browser unterstützt keine Benachrichtigungen.');
+    if (isIOS) showNotifyHelp();
+    else toast('Dieser Browser unterstützt keine Benachrichtigungen.');
     return false;
   }
   let p = Notification.permission;
   if (p === 'default') p = await Notification.requestPermission();
   if (p !== 'granted') {
-    toast('Benachrichtigungen sind blockiert. Erlaube sie in den Browser-Einstellungen.');
+    // Wunsch merken: sobald die Freigabe in den Einstellungen erteilt ist, schaltet Nur sich selbst ein
     S.notify = false;
+    S.wantNotify = true;
     save();
     renderSettings();
+    if (p === 'denied') showNotifyHelp();
+    else toast('Benachrichtigungen wurden nicht erlaubt.');
     return false;
   }
   S.notify = true;
+  S.wantNotify = false;
   save();
   return true;
+}
+// Anleitung passend zum Gerät, wie man blockierte Benachrichtigungen wieder erlaubt
+function notifyHelpHtml() {
+  const android = /android/i.test(navigator.userAgent);
+  if (isIOS && isStandalone())
+    return `<b>So erlaubst du Benachrichtigungen auf dem iPhone:</b>
+      <ol><li>Öffne die <b>Einstellungen</b> deines iPhones.</li>
+      <li>Tippe auf <b>Mitteilungen</b> und such in der Liste <b>Nur</b>.</li>
+      <li>Schalte <b>Mitteilungen erlauben</b> ein.</li>
+      <li>Komm zurück zu Nur. Die Erinnerungen schalten sich dann selbst ein.</li></ol>
+      <p>Steht Nur nicht in der Liste: Lösche Nur vom Home-Bildschirm, öffne den Link neu in Safari, lege ihn wieder auf den Home-Bildschirm und tippe beim Einschalten auf <b>Erlauben</b>.</p>`;
+  if (isIOS)
+    return `<b>Auf dem iPhone gehen Benachrichtigungen nur aus dem Home-Bildschirm:</b>
+      <ol><li>Tippe in Safari unten auf das <b>Teilen-Symbol</b>.</li>
+      <li>Wähle <b>Zum Home-Bildschirm</b>.</li>
+      <li>Öffne Nur über das neue Symbol und schalte die Erinnerung dort ein.</li></ol>`;
+  if (android && isStandalone())
+    return `<b>So erlaubst du Benachrichtigungen auf Android:</b>
+      <ol><li>Halte das Nur-Symbol auf dem Startbildschirm gedrückt.</li>
+      <li>Tippe auf <b>App-Info</b> (ⓘ), dann auf <b>Benachrichtigungen</b>.</li>
+      <li>Schalte die Benachrichtigungen ein und komm zurück zu Nur.</li></ol>`;
+  if (android)
+    return `<b>So erlaubst du Benachrichtigungen in Chrome:</b>
+      <ol><li>Tippe oben links neben der Adresse auf das <b>Schloss- bzw. Regler-Symbol</b>.</li>
+      <li>Tippe auf <b>Berechtigungen</b> bzw. <b>Benachrichtigungen</b> und wähle <b>Zulassen</b>.</li>
+      <li>Lade die Seite neu.</li></ol>`;
+  return `<b>So erlaubst du Benachrichtigungen im Browser:</b>
+    <ol><li>Klicke links neben der Adresse auf das <b>Schloss- bzw. Regler-Symbol</b>.</li>
+    <li>Stelle <b>Benachrichtigungen</b> auf <b>Zulassen</b>.</li>
+    <li>Lade die Seite neu.</li></ol>`;
+}
+function showNotifyHelp() {
+  const box = $('#notifyHelp');
+  box.innerHTML = notifyHelpHtml();
+  box.hidden = false;
+  if (current !== 'einstellungen') location.hash = 'einstellungen';
+  setTimeout(() => box.scrollIntoView({ block: 'center', behavior: 'smooth' }), 120);
+}
+// Nach der Rückkehr aus den Einstellungen: Freigabe erteilt? Dann Erinnerungen automatisch an
+function recheckNotifyPermission() {
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'granted' && S.wantNotify && !S.notify) {
+    S.notify = true;
+    S.wantNotify = false;
+    save();
+    primeSent();
+    toast(`Erinnerungen sind jetzt an (${S.remind} Minuten vorher)`);
+  }
+  renderSettings();
+  renderTimes();
 }
 async function showNote(title, body, tag) {
   const opts = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', vibrate: [180, 80, 180], renotify: true, data: { url: location.href.split('#')[0] + '#heute' } };
@@ -1133,7 +1188,7 @@ function renderSettings() {
   const perm = 'Notification' in window ? Notification.permission : 'unsupported';
   $('#notifyState').textContent =
     perm === 'unsupported' ? (isIOS ? 'Erst auf den Home-Bildschirm legen' : 'Von diesem Browser nicht unterstützt')
-      : perm === 'denied' ? 'Im Browser blockiert'
+      : perm === 'denied' ? 'Auf diesem Gerät blockiert'
       : S.notify ? `An · ${S.remind} Minuten vorher` : 'Aus';
   $('#setRemind').value = String(S.remind);
   $('#setAtTime').checked = !!S.atTime;
@@ -1152,6 +1207,9 @@ function renderSettings() {
   $('#setSize').value = String(S.arScale);
   $$('#themeSeg button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.themeVal === S.theme)));
   $('#iosHint').hidden = !(isIOS && !isStandalone());
+  const blocked = perm === 'denied' || (perm === 'unsupported' && isIOS);
+  $('#notifyFix').hidden = !blocked;
+  if (!blocked) $('#notifyHelp').hidden = true;
 }
 $('#setNotify').addEventListener('change', async (e) => {
   if (e.target.checked) {
@@ -1163,11 +1221,14 @@ $('#setNotify').addEventListener('change', async (e) => {
     }
   } else {
     S.notify = false;
+    S.wantNotify = false;
     save();
   }
   renderSettings();
   renderTimes();
 });
+$('#notifyFix').addEventListener('click', showNotifyHelp);
+window.addEventListener('focus', () => recheckNotifyPermission());
 $('#setRemind').addEventListener('change', (e) => {
   S.remind = +e.target.value;
   save();
@@ -1421,5 +1482,6 @@ document.addEventListener('visibilitychange', () => {
     checkReminders();
     syncDiyanet();
     autoLocate();
+    recheckNotifyPermission();
   }
 });
