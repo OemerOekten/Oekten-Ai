@@ -13,9 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Manrope:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="styles.css">
   <script>
     // Farbschema vor dem ersten Zeichnen setzen (Standard: dunkel)
@@ -201,6 +199,11 @@
             <label class="switch"><input type="checkbox" id="setNotify"><span></span></label>
           </div>
           <div class="notify-help" id="notifyHelp" hidden></div>
+          <div class="notify-help" id="exactHint" hidden>
+            <b>Erinnerungen auf die Minute genau</b>
+            <p>Erlaube Nur unter „Wecker und Erinnerungen“, sonst kann das Handy Erinnerungen um einige Minuten verschieben.</p>
+            <button class="btn btn-gold" type="button" id="exactBtn">Genaue Uhrzeit erlauben</button>
+          </div>
           <div class="setting-row">
             <label class="setting-label" for="setRemind">Wie viele Minuten vorher?</label>
             <select id="setRemind">

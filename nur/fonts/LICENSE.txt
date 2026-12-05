@@ -1,0 +1,4 @@
+Amiri, Fraunces und Manrope stehen unter der SIL Open Font License 1.1 (https://openfontlicense.org).
+Amiri: Copyright Khaled Hosny. Fraunces: Copyright The Fraunces Project Authors (Undercase Type).
+Manrope: Copyright The Manrope Project Authors (Mikhail Sharanda).
+Dateien bezogen über Fontsource (fontsource.org).

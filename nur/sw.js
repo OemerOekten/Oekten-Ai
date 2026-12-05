@@ -1,7 +1,10 @@
 // Nur · Service Worker: App offline verfügbar, Quran-Texte werden zwischengespeichert.
-const VERSION = 'nur-v2';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'prayer.js', 'data.js', 'diyanet.js', 'manifest.webmanifest',
-  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png', 'icons/apple-touch-icon.png'];
+const VERSION = 'nur-v4';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'prayer.js', 'data.js', 'diyanet.js', 'native.js', 'manifest.webmanifest',
+  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png', 'icons/apple-touch-icon.png',
+  'fonts/fonts.css', 'fonts/amiri-arabic-400-normal.woff2', 'fonts/amiri-arabic-700-normal.woff2', 'fonts/amiri-latin-400-normal.woff2',
+  'fonts/manrope-latin-400-normal.woff2', 'fonts/manrope-latin-500-normal.woff2', 'fonts/manrope-latin-600-normal.woff2', 'fonts/manrope-latin-700-normal.woff2',
+  'fonts/fraunces-latin-opsz-normal.woff2', 'fonts/fraunces-latin-opsz-italic.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -37,8 +40,8 @@ self.addEventListener('fetch', (e) => {
     );
     return;
   }
-  // Quran-Texte und Schriften: Cache zuerst, dann im Hintergrund auffrischen
-  if (url.hostname === 'api.alquran.cloud' || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+  // Quran-Texte: Cache zuerst, dann im Hintergrund auffrischen
+  if (url.hostname === 'api.alquran.cloud') {
     e.respondWith(
       caches.open('nur-data').then(async (c) => {
         const hit = await c.match(req);

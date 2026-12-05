@@ -1,6 +1,7 @@
 import { computeHours, METHODS, qiblaBearing, distanceToKaaba } from './prayer.js';
 import { SURAHS, CITIES, DAILY_VERSES, HIJRI_MONTHS, EVENTS } from './data.js';
 import * as DY from './diyanet.js';
+import * as N from './native.js';
 
 /* ---------- Hilfen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -324,6 +325,7 @@ $('#timesList').addEventListener('click', async (e) => {
   save();
   renderTimes();
   renderSettings();
+  scheduleNative();
   const p = PRAYERS.find((x) => x.k === k);
   toast(S.prayersOn[k] ? `Erinnerung für ${p.de} an` : `Erinnerung für ${p.de} aus`);
 });
@@ -976,6 +978,7 @@ const kmBetween = (a, b) => {
   return 2 * R * Math.asin(Math.sqrt(x));
 };
 function locate(opts = {}) {
+  if (N.isNative) return N.getPosition();
   return new Promise((resolve, reject) => {
     if (!('geolocation' in navigator)) return reject({ code: 0 });
     navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, timeout: 15000, maximumAge: 5 * 60e3, ...opts });
@@ -990,7 +993,7 @@ async function useDevicePosition(pos, quiet) {
 }
 $('#useGps').addEventListener('click', async () => {
   const st = $('#gpsStatus');
-  if (!('geolocation' in navigator)) return (st.textContent = 'Dein Browser kann den Standort nicht bestimmen. Suche deinen Ort stattdessen.');
+  if (!N.isNative && !('geolocation' in navigator)) return (st.textContent = 'Dein Browser kann den Standort nicht bestimmen. Suche deinen Ort stattdessen.');
   st.textContent = 'Standort wird bestimmt …';
   try {
     const pos = await locate();
@@ -998,7 +1001,9 @@ $('#useGps').addEventListener('click', async () => {
     await useDevicePosition(pos, false);
   } catch (err) {
     st.textContent = err && err.code === 1
-      ? 'Du hast den Zugriff auf den Standort abgelehnt. Erlaube ihn in den Einstellungen deines Handys (Safari bzw. Chrome → Standort) oder suche deinen Ort.'
+      ? (N.isNative
+        ? 'Du hast den Zugriff auf den Standort abgelehnt. Erlaube ihn in den Einstellungen deines Handys bei der App Nur oder suche deinen Ort.'
+        : 'Du hast den Zugriff auf den Standort abgelehnt. Erlaube ihn in den Einstellungen deines Handys (Safari bzw. Chrome → Standort) oder suche deinen Ort.')
       : 'Der Standort konnte nicht bestimmt werden. Suche deinen Ort stattdessen.';
   }
 });
@@ -1007,7 +1012,7 @@ async function autoLocate() {
   if (S.loc && S.loc.source !== 'gps') return; // selbst gewählter Ort hat Vorrang
   let state = 'unknown';
   try {
-    state = (await navigator.permissions.query({ name: 'geolocation' })).state;
+    state = N.isNative ? await N.locationPermission() : (await navigator.permissions.query({ name: 'geolocation' })).state;
   } catch {}
   if (state !== 'granted') return;
   try {
@@ -1025,7 +1030,32 @@ $('#manualForm').addEventListener('submit', (e) => {
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
+let nativePerm = 'prompt'; // Stand der Mitteilungs-Freigabe in der App
+let nativeSched = null; // { count, last } der zuletzt geplanten Erinnerungen
+const notifyPerm = () =>
+  N.isNative ? (nativePerm === 'granted' ? 'granted' : nativePerm === 'denied' ? 'denied' : 'default')
+    : 'Notification' in window ? Notification.permission : 'unsupported';
+
 async function enableNotifications() {
+  if (N.isNative) {
+    let p = await N.notifyPermission();
+    if (p !== 'granted' && p !== 'denied') p = await N.requestNotifyPermission();
+    nativePerm = p;
+    if (p !== 'granted') {
+      S.notify = false;
+      S.wantNotify = true;
+      save();
+      renderSettings();
+      showNotifyHelp();
+      return false;
+    }
+    S.notify = true;
+    S.wantNotify = false;
+    save();
+    scheduleNative();
+    checkExactAlarm();
+    return true;
+  }
   if (!('Notification' in window)) {
     if (isIOS) showNotifyHelp();
     else toast('Dieser Browser unterstützt keine Benachrichtigungen.');
@@ -1051,6 +1081,17 @@ async function enableNotifications() {
 // Anleitung passend zum Gerät, wie man blockierte Benachrichtigungen wieder erlaubt
 function notifyHelpHtml() {
   const android = /android/i.test(navigator.userAgent);
+  if (N.platform === 'ios')
+    return `<b>So erlaubst du Mitteilungen für Nur:</b>
+      <ol><li>Öffne die <b>Einstellungen</b> deines iPhones.</li>
+      <li>Scrolle nach unten zu <b>Apps</b> und tippe auf <b>Nur</b>.</li>
+      <li>Tippe auf <b>Mitteilungen</b> und schalte <b>Mitteilungen erlauben</b> ein.</li>
+      <li>Komm zurück zu Nur. Die Erinnerungen schalten sich dann selbst ein.</li></ol>`;
+  if (N.platform === 'android')
+    return `<b>So erlaubst du Benachrichtigungen für Nur:</b>
+      <ol><li>Öffne die <b>Einstellungen</b> deines Handys, dann <b>Apps</b> und <b>Nur</b>.</li>
+      <li>Tippe auf <b>Benachrichtigungen</b> und schalte sie ein.</li>
+      <li>Komm zurück zu Nur. Die Erinnerungen schalten sich dann selbst ein.</li></ol>`;
   if (isIOS && isStandalone())
     return `<b>So erlaubst du Benachrichtigungen auf dem iPhone:</b>
       <ol><li>Öffne die <b>Einstellungen</b> deines iPhones.</li>
@@ -1086,9 +1127,10 @@ function showNotifyHelp() {
   setTimeout(() => box.scrollIntoView({ block: 'center', behavior: 'smooth' }), 120);
 }
 // Nach der Rückkehr aus den Einstellungen: Freigabe erteilt? Dann Erinnerungen automatisch an
-function recheckNotifyPermission() {
-  if (!('Notification' in window)) return;
-  if (Notification.permission === 'granted' && S.wantNotify && !S.notify) {
+async function recheckNotifyPermission() {
+  if (N.isNative) nativePerm = await N.notifyPermission();
+  else if (!('Notification' in window)) return;
+  if (notifyPerm() === 'granted' && S.wantNotify && !S.notify) {
     S.notify = true;
     S.wantNotify = false;
     save();
@@ -1097,6 +1139,39 @@ function recheckNotifyPermission() {
   }
   renderSettings();
   renderTimes();
+  scheduleNative();
+  if (N.isNative && S.notify) checkExactAlarm();
+}
+
+// App: Erinnerungen im Voraus beim System anmelden (kommen auch bei geschlossener App)
+let schedTimer;
+function scheduleNative() {
+  if (!N.isNative) return;
+  clearTimeout(schedTimer);
+  schedTimer = setTimeout(doScheduleNative, 600);
+}
+async function doScheduleNative() {
+  if (!S.notify || nativePerm !== 'granted') {
+    await N.cancelAll();
+    nativeSched = null;
+    return;
+  }
+  const items = [];
+  const days = N.platform === 'ios' ? 14 : 30;
+  for (const p of prayerEvents(todayCiv(), days)) {
+    if (p.noPrayer || !S.prayersOn[p.k]) continue;
+    const id = 1000 + dayIndex(p.civ) * 20 + PRAYERS.findIndex((x) => x.k === p.k) * 2;
+    items.push({ id, at: new Date(p.at.getTime() - S.remind * 60e3), title: `${p.de} in ${S.remind} Minuten`, body: `${p.sub} um ${fmtTime(p.at)} Uhr · ${loc().name}` });
+    if (S.atTime) items.push({ id: id + 1, at: p.at, title: `Zeit für ${p.de}`, body: `${p.ar} · ${fmtTime(p.at)} Uhr in ${loc().name}` });
+  }
+  items.sort((a, b) => a.at - b.at);
+  nativeSched = await N.reschedule(items, { title: 'Nur: Erinnerungen verlängern', body: 'Öffne Nur kurz, damit deine Gebetserinnerungen weiterlaufen.' });
+  renderSettings();
+}
+// Android 12+: ohne „Wecker & Erinnerungen“ können Erinnerungen einige Minuten zu spät kommen
+async function checkExactAlarm() {
+  if (N.platform !== 'android') return;
+  $('#exactHint').hidden = (await N.exactAlarmState()) === 'granted';
 }
 async function showNote(title, body, tag) {
   const opts = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', vibrate: [180, 80, 180], renotify: true, data: { url: location.href.split('#')[0] + '#heute' } };
@@ -1110,6 +1185,7 @@ async function showNote(title, body, tag) {
 }
 const sent = new Set(store.get('sent', []));
 function checkReminders() {
+  if (N.isNative) return; // in der App übernimmt das System die Erinnerungen
   if (!S.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
   const now = Date.now();
   for (const p of prayerEvents(addDays(todayCiv(), 0), 2)) {
@@ -1176,7 +1252,14 @@ $('#testNotify').addEventListener('click', async () => {
   renderSettings();
   renderTimes();
   const nx = nextPrayer(Date.now());
-  showNote(`${nx ? nx.de : 'Gebet'} in ${S.remind} Minuten`, `So sieht deine Erinnerung aus · ${loc().name}`, 'nur-test');
+  const title = `${nx ? nx.de : 'Gebet'} in ${S.remind} Minuten`;
+  const body = `So sieht deine Erinnerung aus · ${loc().name}`;
+  if (N.isNative) {
+    await N.testNotification(title, body).catch(() => toast('Die Test-Erinnerung konnte nicht geplant werden.'));
+    toast('Die Test-Erinnerung kommt in 3 Sekunden');
+    return;
+  }
+  showNote(title, body, 'nur-test');
 });
 
 /* ---------- EINSTELLUNGEN ---------- */
@@ -1185,11 +1268,13 @@ function renderSettings() {
   $('#setLocName').textContent = S.loc ? `${L.name}${L.country ? ', ' + L.country : ''}` : 'Noch nicht festgelegt (Berlin)';
   $('#setLocMeta').textContent = `${L.lat.toFixed(3)}°, ${L.lon.toFixed(3)}° · ${L.tz.replace('_', ' ')}${S.loc?.source === 'gps' ? ' · per GPS' : ''}`;
   $('#setNotify').checked = !!S.notify;
-  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  const perm = notifyPerm();
+  const until = N.isNative && nativeSched && nativeSched.last
+    ? ` · geplant bis ${nativeSched.last.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}` : '';
   $('#notifyState').textContent =
     perm === 'unsupported' ? (isIOS ? 'Erst auf den Home-Bildschirm legen' : 'Von diesem Browser nicht unterstützt')
       : perm === 'denied' ? 'Auf diesem Gerät blockiert'
-      : S.notify ? `An · ${S.remind} Minuten vorher` : 'Aus';
+      : S.notify ? `An · ${S.remind} Minuten vorher${until}` : 'Aus';
   $('#setRemind').value = String(S.remind);
   $('#setAtTime').checked = !!S.atTime;
   $('#prayerChips').innerHTML = PRAYERS.filter((p) => !p.noPrayer).map((p) => `<button type="button" class="chip" data-chip="${p.k}" aria-pressed="${!!S.prayersOn[p.k]}">${esc(p.de)}</button>`).join('');
@@ -1206,7 +1291,13 @@ function renderSettings() {
   $('#setTranslit').checked = !!S.translit;
   $('#setSize').value = String(S.arScale);
   $$('#themeSeg button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.themeVal === S.theme)));
-  $('#iosHint').hidden = !(isIOS && !isStandalone());
+  $('#iosHint').hidden = N.isNative || !(isIOS && !isStandalone());
+  $('#exportIcs').hidden = N.isNative;
+  $('#notifyExplain').textContent = N.isNative
+    ? (N.platform === 'ios'
+      ? 'Nur meldet die Erinnerungen beim iPhone an. Sie kommen auch, wenn die App geschlossen ist. Das iPhone erlaubt etwa 12 Tage im Voraus. Öffne Nur ab und zu, dann plant die App automatisch nach.'
+      : 'Nur meldet die Erinnerungen für die nächsten 30 Tage beim Handy an. Sie kommen auch, wenn die App geschlossen ist.')
+    : 'Nur erinnert dich, solange die App geöffnet ist oder im Hintergrund läuft. Für Erinnerungen auch bei geschlossener App übernimmst du die Gebetszeiten der nächsten 30 Tage mit Alarm in deinen Handy-Kalender.';
   const blocked = perm === 'denied' || (perm === 'unsupported' && isIOS);
   $('#notifyFix').hidden = !blocked;
   if (!blocked) $('#notifyHelp').hidden = true;
@@ -1226,6 +1317,11 @@ $('#setNotify').addEventListener('change', async (e) => {
   }
   renderSettings();
   renderTimes();
+  scheduleNative();
+});
+$('#exactBtn').addEventListener('click', async () => {
+  await N.openExactAlarmSetting();
+  checkExactAlarm();
 });
 $('#notifyFix').addEventListener('click', showNotifyHelp);
 window.addEventListener('focus', () => recheckNotifyPermission());
@@ -1235,10 +1331,12 @@ $('#setRemind').addEventListener('change', (e) => {
   primeSent();
   renderSettings();
   renderTimes();
+  scheduleNative();
 });
 $('#setAtTime').addEventListener('change', (e) => {
   S.atTime = e.target.checked;
   save();
+  scheduleNative();
 });
 $('#prayerChips').addEventListener('click', (e) => {
   const b = e.target.closest('[data-chip]');
@@ -1247,6 +1345,7 @@ $('#prayerChips').addEventListener('click', (e) => {
   save();
   renderSettings();
   renderTimes();
+  scheduleNative();
 });
 $('#setMethod').addEventListener('change', (e) => {
   S.method = e.target.value;
@@ -1313,7 +1412,7 @@ $('#installBtn').addEventListener('click', async () => {
   installEvt = null;
   $('#installBtn').hidden = true;
 });
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+if (!N.isNative && 'serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
@@ -1454,6 +1553,7 @@ function refreshAll() {
   tick();
   if (current === 'kalender') renderCalendar();
   if (current === 'qibla') renderQibla();
+  scheduleNative();
 }
 applyLook();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyLook);
@@ -1475,13 +1575,19 @@ setInterval(tick, 1000);
 setInterval(checkReminders, 20000);
 setInterval(() => syncDiyanet(), 3600e3);
 checkReminders();
+function onForeground() {
+  tick.did = false;
+  tick();
+  checkReminders();
+  syncDiyanet();
+  autoLocate();
+  recheckNotifyPermission();
+}
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) {
-    tick.did = false;
-    tick();
-    checkReminders();
-    syncDiyanet();
-    autoLocate();
-    recheckNotifyPermission();
-  }
+  if (!document.hidden) onForeground();
 });
+if (N.isNative) {
+  document.documentElement.classList.add('native', 'native-' + N.platform);
+  N.init().then(() => recheckNotifyPermission());
+  N.onResume(onForeground);
+}

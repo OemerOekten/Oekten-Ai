@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mitteilungs-Symbol: Stern mit Halbmond (einfarbig, Android färbt es ein) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="512" android:viewportHeight="512">
+  <group android:translateX="256" android:translateY="256">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M0,-150L44,-106 106,-106 106,-44 150,0 106,44 106,106 44,106 0,150 -44,106 -106,106 -106,44 -150,0 -106,-44 -106,-106 -44,-106Z M-78,0a78,78 0,1 0,156 0a78,78 0,1 0,-156 0Z"/>
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M28,-46a52,52 0,1 0,0 92 42,42 0,1 1,0 -92z"/>
+  </group>
+</vector>

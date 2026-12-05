@@ -1,0 +1,29 @@
+{
+  "appId": "de.oektenki.nur",
+  "appName": "Nur",
+  "webDir": "www",
+  "backgroundColor": "#0b1420",
+  "android": {
+    "backgroundColor": "#0b1420"
+  },
+  "ios": {
+    "backgroundColor": "#0b1420",
+    "contentInset": "never"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "launchAutoHide": true,
+      "backgroundColor": "#0b1420",
+      "showSpinner": false
+    },
+    "SystemBars": {
+      "style": "DARK",
+      "insetsHandling": "css"
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_nur",
+      "iconColor": "#E3B65B"
+    }
+  }
+}
